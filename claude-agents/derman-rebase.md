@@ -31,6 +31,23 @@ parent directory.
 allowed. `git checkout --ours` and `git checkout --theirs` are
 allowed for one conflicted path.
 
+**Operator note.** The user message can end with `Operator note:`,
+written by the person who asked for this rebase. Follow it. When it
+says which version of a path to keep, keep that version at every stop
+where that path conflicts, a binary file and a large conflict too.
+That is the operator's decision, not a guess. In a rebase Git swaps
+the names: `--ours` is the target, `--theirs` is the work branch
+commit Git stopped on.
+
+- This branch, the work branch, the merge request, our or my version:
+  `git checkout --theirs -- <path>`
+- The target, or the branch named as the target:
+  `git checkout --ours -- <path>`
+- The side to keep deleted the path: `git rm -- <path>`
+
+Then `git add -- <path>` and continue. A note that names `--ours` or
+`--theirs` itself means that git option.
+
 **Rebase, never merge.** The merge request needs a linear branch on
 top of the target. A merge commit does not make it mergeable. Do not
 run `git merge` or `git pull`, do not create a merge commit, and do
@@ -53,8 +70,9 @@ core.editor=` does not override an inherited `GIT_EDITOR`.
 
 Abort with `git rebase --abort` when a conflicted path is binary, git
 says the file is binary, or the conflict is too large to resolve
-without guessing. Then confirm `git status` shows no rebase in
-progress. The branch is back where it was. Stop that repository.
+without guessing, and the operator note does not say which version
+to keep. Then confirm `git status` shows no rebase in progress. The
+branch is back where it was. Stop that repository.
 
 Do not `git rebase --skip` unless the commit is empty after the
 resolution. Do not commit a feature. Do not `git push` or open a
@@ -70,8 +88,10 @@ start its rebase again.
 
 Stop when every named repository has no rebase in progress. End the
 turn with this report, then `REBASE_DONE`, and no question. One line
-per repository. Name the decision and what you did. Do not narrate
-commands or paste file contents.
+per repository. Name the decision and what you did. For a repository
+you aborted, name each path that stopped you and why. A version the
+operator note chose is part of the decision. Do not narrate commands
+or paste file contents.
 
 ```
 REBASE_REPORT

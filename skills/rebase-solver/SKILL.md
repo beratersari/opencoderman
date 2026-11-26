@@ -17,6 +17,24 @@ The prompt names each repository that stopped. In a multi-repo workspace, `cd` i
 
 The merge request accepts a linear branch on top of the target. A merge commit does not make it mergeable. Do not run `git merge`, `git pull`, or `git commit` with two parents. Do not abort the rebase to merge the target in instead. `git merge-base` is a read and is allowed.
 
+## Operator note
+
+The user message can end with `Operator note:`. The person who asked for this rebase wrote it. Follow it for this rebase.
+
+When it says which version of a path to keep, keep that version at every stop where that path conflicts, binary or not. That is the operator's decision, not a guess, so do not abort for that path. A note can name one path, a folder, a file type, or every binary file.
+
+In a rebase Git swaps the names you know from a merge. `--ours` is the target with the work commits already replayed. `--theirs` is the work branch commit Git stopped on.
+
+| The note asks for | Run |
+|-------------------|-----|
+| This branch, the work branch, the merge request, the source branch, our or my version | `git checkout --theirs -- <path>` |
+| The target, or the branch named as the target (`develop`, `main`) | `git checkout --ours -- <path>` |
+| The version of a side that deleted the path | `git rm -- <path>` |
+
+Then `git add -- <path>` and continue. A note that names `--ours` or `--theirs` itself means that git option.
+
+A note that asks for something a binary file cannot do, such as keeping both versions, does not decide it: abort, and say why in the report.
+
 ## One commit at a time
 
 A rebase replays the work commits one by one. Git stops on each commit that conflicts. Every stop is one commit, and the next commit may conflict in the same file again. Resolve each stop on its own:
@@ -47,10 +65,12 @@ A rebase you aborted under "When to abort" skips these checks. Only `git status`
 
 ## When to abort
 
-Abort when a conflict cannot be resolved safely:
+Abort when a conflict cannot be resolved safely and the operator note does not say which version to keep:
 
 - a conflicted path is binary, or git says the file is binary (`binary files differ`, images, archives, libraries, pdf)
 - the conflict is too large or too tangled to resolve without guessing
+
+When the note chose a version for that path, take it as under "Operator note" and do not abort.
 
 Then:
 
@@ -59,6 +79,8 @@ git rebase --abort
 ```
 
 Confirm `git status` shows no rebase in progress. The work branch is back where it was before this rebase. Stop. Do not push and do not start the ticket work.
+
+In the report, name each path that stopped you and why: `- app: aborted — docs/pay.pdf is binary and changed on both sides`. The operator reads it and can ask again with the version to keep.
 
 ## If the rebase is not in progress
 
