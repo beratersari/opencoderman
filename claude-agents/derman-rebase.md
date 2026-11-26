@@ -88,14 +88,15 @@ start its rebase again.
 
 Stop when every named repository has no rebase in progress. End the
 turn with this report, then `REBASE_DONE`, and no question. One line
-per repository. Name the decision and what you did. For a repository
-you aborted, name each path that stopped you and why. A version the
-operator note chose is part of the decision. Do not narrate commands
-or paste file contents.
+per repository. Name the decision and what you did, and name a side as
+the branch or the target, not as ours or theirs: the operator reads
+this report. For a repository you aborted, name each path that
+stopped you and why. A version the operator note chose is part of
+the decision. Do not narrate commands or paste file contents.
 
 ```
 REBASE_REPORT
-- <folder>: <kept ours | kept theirs | merged both | aborted> — <one short clause>
+- <folder>: <kept the branch | kept the target | merged both | aborted> — <one short clause>
 REBASE_DONE
 repositories: <folder or url, one per line>
 result: resolved | aborted
