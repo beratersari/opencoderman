@@ -89,7 +89,7 @@ jobs:
       - name: Write notes
         run: |
           cat > release-notes.md <<'EOF'
-          Offline OpenCoderman + OpenCode 1.18.10. Unpack, then run `install.bat` or `./install.sh`. That deletes `~/.opencode` and leftover `~/.config/opencode`, then writes a new `~/.opencode` (agents, skills, CLI). No network on the target box.
+          Offline OpenCoderman + OpenCode 1.18.10. Unpack, then run `install.bat` or `./install.sh`. That deletes `~/.opencode`, puts the CLI in a new `~/.opencode/bin`, and writes the agents, the skills, and `opencode.json` to `~/.config/opencode` (an existing config keeps every key it has). No network on the target box.
 
           - `opencoderman-1.18.10-windows.zip`
           - `opencoderman-1.18.10-linux.zip`

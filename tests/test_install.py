@@ -263,7 +263,8 @@ class ReplaceInstall(unittest.TestCase):
         (leftover / "stale.bin").write_text("x", encoding="utf-8")
         install.purge_homes(tmp)
         self.assertFalse(oc.exists())
-        self.assertFalse(cfg.exists())
+        # The global config folder is OpenCode's, not this pack's: it stays.
+        self.assertEqual((cfg / "agents" / "stale.md").read_text(encoding="utf-8"), "stale")
         self.assertFalse(leftover.exists())
         self.assertEqual(list(tmp.glob(".opencode_backup_*")), [])
         self.assertEqual(list((tmp / ".config").glob("opencode_backup_*")), [])
@@ -286,18 +287,83 @@ class ReplaceInstall(unittest.TestCase):
 
         dest = install.install(ROOT, user_home=tmp)
         self.assertTrue(dest.is_file())
-        self.assertEqual(dest, tmp / ".opencode" / "agents" / "derman-reviewer.md")
+        cfg = tmp / ".config" / "opencode"
+        self.assertEqual(dest, cfg / "agents" / "derman-reviewer.md")
         self.assertFalse(old.exists())
         self.assertEqual(list(tmp.glob(".opencode_backup_*")), [])
         self.assertIn("mode: primary", dest.read_text(encoding="utf-8"))
-        self.assertTrue((tmp / ".opencode" / "skills" / "cpp98" / "SKILL.md").is_file())
-        self.assertTrue((tmp / ".opencode" / "opencode.json").is_file())
-        self.assertFalse((tmp / ".config" / "opencode").exists())
+        self.assertTrue((cfg / "skills" / "cpp98" / "SKILL.md").is_file())
+        self.assertTrue((cfg / "opencode.json").is_file())
+        self.assertTrue(leftover.is_file())
+        self.assertFalse((tmp / ".opencode" / "agents").exists())
+        self.assertFalse((tmp / ".opencode" / "opencode.json").exists())
         self.assertEqual(list((tmp / ".config").glob("opencode_backup_*")), [])
         path = install.split_path((tmp / ".opencode-path").read_text(encoding="utf-8"))
         self.assertTrue(path)
         self.assertTrue(install.is_opencode_bin_entry(path[0]))
         self.assertEqual(len([p for p in path if install.is_opencode_bin_entry(p)]), 1)
+
+    def test_the_old_config_agents_and_skills_are_carried_and_the_global_config_wins(self) -> None:
+        import json
+        import tempfile
+        import shutil
+
+        tmp = Path(tempfile.mkdtemp(prefix="ocfg-"))
+        self.addCleanup(lambda: shutil.rmtree(tmp, ignore_errors=True))
+        oc = tmp / ".opencode"
+        cfg = tmp / ".config" / "opencode"
+        (oc / "agents").mkdir(parents=True)
+        (oc / "skills" / "mine").mkdir(parents=True)
+        (oc / "opencode.json").write_text(
+            json.dumps(
+                {
+                    "model": "old/model",
+                    "provider": {"ollama": {"models": {"a": {"name": "A"}, "b": {"name": "B"}}}},
+                }
+            ),
+            encoding="utf-8",
+        )
+        (oc / "agents" / "custom.md").write_text("custom\n", encoding="utf-8")
+        (oc / "skills" / "mine" / "SKILL.md").write_text("mine\n", encoding="utf-8")
+        cfg.mkdir(parents=True)
+        (cfg / "opencode.json").write_text(
+            '{\n  // kept\n  "model": "new/model",\n  "provider": {"ollama": {"models": {"a": {"name": "New A"}}}},\n}\n',
+            encoding="utf-8",
+        )
+
+        install.install(ROOT, user_home=tmp)
+
+        data = json.loads((cfg / "opencode.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["model"], "new/model")
+        self.assertEqual(data["provider"]["ollama"]["models"]["a"], {"name": "New A"})
+        self.assertEqual(data["provider"]["ollama"]["models"]["b"], {"name": "B"})
+        # Keys this pack sets are added only when the file has none.
+        self.assertEqual(data["plugin"], [])
+        self.assertFalse(data["autoupdate"])
+        self.assertEqual((cfg / "agents" / "custom.md").read_text(encoding="utf-8"), "custom\n")
+        self.assertEqual((cfg / "skills" / "mine" / "SKILL.md").read_text(encoding="utf-8"), "mine\n")
+        self.assertFalse(oc.joinpath("opencode.json").exists())
+        backups = sorted(p.name.split(".moved-")[0] for p in cfg.glob("*.moved-*"))
+        self.assertEqual(backups, ["agents", "opencode.json", "skills"])
+        self.assertEqual(len(list(cfg.glob("opencode.json.before-move-*"))), 1)
+
+    def test_an_existing_config_keeps_what_the_operator_set(self) -> None:
+        import json
+        import tempfile
+        import shutil
+
+        tmp = Path(tempfile.mkdtemp(prefix="ocfg-"))
+        self.addCleanup(lambda: shutil.rmtree(tmp, ignore_errors=True))
+        cfg = tmp / ".config" / "opencode"
+        cfg.mkdir(parents=True)
+        (cfg / "opencode.json").write_text(
+            json.dumps({"autoupdate": True, "plugin": ["x@1"], "model": "m/n"}), encoding="utf-8"
+        )
+        install.install(ROOT, user_home=tmp)
+        data = json.loads((cfg / "opencode.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["autoupdate"], True)
+        self.assertEqual(data["plugin"], ["x@1"])
+        self.assertEqual(data["model"], "m/n")
 
     def test_delete_home_refuses_unexpected_path(self) -> None:
         import tempfile
@@ -321,8 +387,8 @@ class ReplaceInstall(unittest.TestCase):
         (pack / "agents" / "extra.md").write_text("---\nmode: primary\n---\nextra\n", encoding="utf-8")
         home = tmp / "home"
         install.install(pack, user_home=home)
-        self.assertTrue((home / ".opencode" / "agents" / "extra.md").is_file())
-        self.assertFalse((home / ".config" / "opencode").exists())
+        self.assertTrue((home / ".config" / "opencode" / "agents" / "extra.md").is_file())
+        self.assertFalse((home / ".opencode" / "agents").exists())
 
     def test_custom_location_kept_on_disk_removed_from_path(self) -> None:
         import tempfile
@@ -345,8 +411,7 @@ class ReplaceInstall(unittest.TestCase):
         path = install.split_path((home / ".opencode-path").read_text(encoding="utf-8"))
         self.assertNotIn(str(custom), path)
         self.assertIn(str(keep), path)
-        self.assertTrue((home / ".opencode" / "agents" / "derman-reviewer.md").is_file())
-        self.assertFalse((home / ".config" / "opencode").exists())
+        self.assertTrue((home / ".config" / "opencode" / "agents" / "derman-reviewer.md").is_file())
 
     def test_shared_bin_files_kept_path_unhooked(self) -> None:
         import tempfile
@@ -433,8 +498,7 @@ class ReplaceInstall(unittest.TestCase):
         install.install(pack, user_home=home)
         dest = home / ".opencode" / "bin" / install.binary_name()
         self.assertFalse(dest.exists())
-        self.assertTrue((home / ".opencode" / "agents" / "derman-reviewer.md").is_file())
-        self.assertFalse((home / ".config" / "opencode").exists())
+        self.assertTrue((home / ".config" / "opencode" / "agents" / "derman-reviewer.md").is_file())
 
     def test_require_binary_fails_without_cli(self) -> None:
         import tempfile

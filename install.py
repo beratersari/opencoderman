@@ -1,10 +1,19 @@
 #!/usr/bin/env python3
-"""Replace-install OpenCoderman into the user OpenCode home.
+"""Replace-install OpenCoderman: the CLI in ~/.opencode, the rest in ~/.config/opencode.
 
-Deletes ~/.opencode and leftover ~/.config/opencode (plus old
-~/.opencode_backup_* trees). Nothing is written back under
-~/.config/opencode. Any other OpenCode copy stays on disk; its
-directory is dropped from PATH so `opencode` does not resolve there.
+~/.config/opencode ($XDG_CONFIG_HOME/opencode) is OpenCode's global config
+folder: OpenCode 1.18 and 2 both read its opencode.json, agents, and skills.
+OpenCode 2 reads nothing under ~/.opencode. So the agents, the skills, and
+the config go to ~/.config/opencode, and ~/.opencode keeps only the CLI.
+
+An existing ~/.config/opencode is kept: the agents and skills of this pack
+replace the files of the same name, and an existing opencode.json keeps
+every key it has. Before ~/.opencode is deleted, its opencode.json, agents,
+and skills are carried into ~/.config/opencode; the global config wins every
+key both files have. Copies of the carried files stay in ~/.config/opencode
+under backup names (opencode.json.moved-<time>, agents.moved-<time>).
+Old ~/.opencode_backup_* trees are deleted. Any other OpenCode copy stays on
+disk; its directory is dropped from PATH so `opencode` does not resolve there.
 
 If vendor/bin has a CLI (CI artifact or vendor.sh), copy it to
 ~/.opencode/bin. If vendor is missing, reuse the binary from the
@@ -15,7 +24,9 @@ checkouts skip the CLI.
 from __future__ import annotations
 
 import argparse
+import json
 import os
+import re
 import platform
 import shutil
 import sys
@@ -66,6 +77,11 @@ def opencode_home(user_home: Path | None = None) -> Path:
 
 
 def config_home(user_home: Path | None = None) -> Path:
+    """OpenCode's global config folder: $XDG_CONFIG_HOME/opencode or ~/.config/opencode."""
+    if user_home is None:
+        xdg = (os.environ.get("XDG_CONFIG_HOME") or "").strip()
+        if xdg:
+            return Path(xdg) / "opencode"
     return home(user_home) / ".config" / "opencode"
 
 
@@ -401,11 +417,12 @@ def purge_discovered(
     user_home: Path | None = None,
     path_parts: list[str] | None = None,
 ) -> tuple[list[Path], list[str]]:
-    """Delete ~/.opencode, leftover ~/.config/opencode, and old backups.
+    """Delete ~/.opencode and old backups. ~/.config/opencode stays.
 
-    Nothing is written back under ~/.config/opencode. Any other OpenCode
-    binary stays on disk. Its directory is returned so PATH can drop it;
-    the user can add that path back later.
+    The config, agents, and skills of ~/.opencode are carried into
+    ~/.config/opencode first. Any other OpenCode binary stays on disk. Its
+    directory is returned so PATH can drop it; the user can add that path
+    back later.
     """
     binaries = find_opencode_binaries(user_home=user_home, path_parts=path_parts)
     default_home = opencode_home(user_home).resolve()
@@ -427,14 +444,113 @@ def purge_discovered(
             drop_dirs.append(str(parent))
             print(f"[OK] Will unhook PATH dir (files kept): {parent}")
     removed: list[Path] = []
-    for path in (opencode_home(user_home), config_home(user_home)):
-        if path.exists():
-            if delete_home(path):
-                removed.append(path)
-        else:
-            print(f"[OK] Already absent {path}")
+    path = opencode_home(user_home)
+    if path.exists():
+        carry_into_config_home(user_home)
+        if delete_home(path):
+            removed.append(path)
+    else:
+        print(f"[OK] Already absent {path}")
     removed.extend(delete_old_backups(user_home))
     return removed, drop_dirs
+
+
+def _read_json(path: Path) -> dict | None:
+    """The JSON object in ``path``, comments and trailing commas allowed. None when unreadable."""
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    no_comments = re.sub(r"/\*.*?\*/", "", raw, flags=re.DOTALL)
+    no_comments = re.sub(r'^((?:[^"\n]|"(?:[^"\\\n]|\\.)*")*?)//[^\n]*', r"\1", no_comments, flags=re.M)
+    for text in (raw, re.sub(r",(\s*[}\]])", r"\1", no_comments)):
+        try:
+            data = json.loads(text)
+        except ValueError:
+            continue
+        return data if isinstance(data, dict) else None
+    return None
+
+
+def merge_config(base: dict, over: dict) -> dict:
+    """Deep-merge: ``over`` wins every key both have, nested objects combine."""
+    merged = dict(base)
+    for key, value in over.items():
+        current = merged.get(key)
+        if isinstance(current, dict) and isinstance(value, dict):
+            merged[key] = merge_config(current, value)
+        else:
+            merged[key] = value
+    return merged
+
+
+def _free_name(path: Path, suffix: str) -> Path:
+    candidate = path.with_name(f"{path.name}.{suffix}")
+    n = 2
+    while candidate.exists():
+        candidate = path.with_name(f"{path.name}.{suffix}-{n}")
+        n += 1
+    return candidate
+
+
+def _write_json(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def carry_into_config_home(user_home: Path | None = None) -> list[Path]:
+    """Carry opencode.json, agents, and skills of ~/.opencode into ~/.config/opencode.
+
+    The global config wins every key both files have. An agent or skill file
+    the global folder already has stays. Each carried file or folder is also
+    copied into ~/.config/opencode under a backup name, because ~/.opencode
+    is deleted next. Returns the backups.
+    """
+    legacy = opencode_home(user_home)
+    target = config_home(user_home)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    kept: list[Path] = []
+    dest = target / "opencode.json"
+    for name in ("opencode.json", "opencode.jsonc"):
+        src = legacy / name
+        if not src.is_file():
+            continue
+        target.mkdir(parents=True, exist_ok=True)
+        backup = _free_name(target / name, f"moved-{stamp}")
+        shutil.copy2(src, backup)
+        kept.append(backup)
+        data = _read_json(src)
+        if data is None:
+            print(f"[WARN] {src} is not valid JSON; not merged. A copy is kept as {backup}")
+            continue
+        if dest.is_file():
+            current = _read_json(dest)
+            if current is None:
+                print(f"[WARN] {dest} is not valid JSON; {src} was not merged. A copy is kept as {backup}")
+                continue
+            merged = merge_config(data, current)
+            if merged != current:
+                shutil.copy2(dest, _free_name(dest, f"before-move-{stamp}"))
+                _write_json(dest, merged)
+        else:
+            _write_json(dest, data)
+        print(f"[OK] Carried {src} into {dest} (a copy is kept as {backup})")
+    for folder in ("agents", "skills"):
+        src = legacy / folder
+        if not src.is_dir():
+            continue
+        for path in sorted(src.rglob("*")):
+            if not path.is_file():
+                continue
+            out = target / folder / path.relative_to(src)
+            if not out.exists():
+                out.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(path, out)
+        backup = _free_name(target / folder, f"moved-{stamp}")
+        shutil.copytree(src, backup)
+        kept.append(backup)
+        print(f"[OK] Carried {src} into {target / folder} (a copy is kept as {backup})")
+    return kept
 
 
 def purge_homes(user_home: Path | None = None) -> list[Path]:
@@ -553,7 +669,7 @@ def prepend_to_path(*, user_home: Path | None = None) -> None:
 
 def write_files(root: Path, user_home: Path | None = None) -> list[Path]:
     written: list[Path] = []
-    base = opencode_home(user_home)
+    base = config_home(user_home)
     for src in list_agent_files(root):
         dest = base / "agents" / src.name
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -568,8 +684,21 @@ def write_files(root: Path, user_home: Path | None = None) -> list[Path]:
         print(f"[OK] Skill {skill.name} -> {dest}")
     cfg = base / "opencode.json"
     cfg.parent.mkdir(parents=True, exist_ok=True)
-    cfg.write_text(STOCK_CONFIG, encoding="utf-8")
-    written.append(cfg)
+    if not cfg.is_file():
+        cfg.write_text(STOCK_CONFIG, encoding="utf-8")
+        written.append(cfg)
+        print(f"[OK] Config -> {cfg}")
+        return written
+    current = _read_json(cfg)
+    if current is None:
+        print(f"[WARN] {cfg} is not valid JSON; left as it is")
+        return written
+    # What the operator set wins: only keys the file does not have are added.
+    merged = merge_config(json.loads(STOCK_CONFIG), current)
+    if merged != current:
+        _write_json(cfg, merged)
+        written.append(cfg)
+    print(f"[OK] Config kept: {cfg}")
     return written
 
 
@@ -650,12 +779,12 @@ def install(
         root, user_home=user_home, required=require_binary, saved_cli=saved_cli
     )
     prepend_to_path(user_home=user_home)
-    dest = opencode_home(user_home) / "agents" / "derman-reviewer.md"
+    dest = config_home(user_home) / "agents" / "derman-reviewer.md"
     if not dest.is_file():
         raise FileNotFoundError(f"derman-reviewer agent missing after install: {dest}")
     text = dest.read_text(encoding="utf-8")
     for alias_name in ("code-reviewer.md", "gitlab-reviewer.md"):
-        alias = opencode_home(user_home) / "agents" / alias_name
+        alias = config_home(user_home) / "agents" / alias_name
         if not alias.is_file():
             alias.write_text(text, encoding="utf-8")
             print(f"[OK] Agent {alias.stem} alias -> {alias}")
@@ -664,7 +793,7 @@ def install(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Delete ~/.opencode, unhook other installs from PATH, then install OpenCoderman (CLI if vendored)."
+        description="Install OpenCoderman: the CLI in ~/.opencode (if vendored), agents, skills, and config in ~/.config/opencode. Unhooks other installs from PATH."
     )
     parser.add_argument(
         "--root",

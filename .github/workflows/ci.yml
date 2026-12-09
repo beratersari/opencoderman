@@ -45,12 +45,13 @@ jobs:
           PY
           python install.py --root "$PWD" --user-home "$CI_HOME"
           test ! -f "$CI_HOME/.opencode/old.txt"
-          test ! -e "$CI_HOME/.config/opencode"
+          test -f "$CI_HOME/.config/opencode/agents/stale.md"
           test -z "$(ls -d "$CI_HOME"/.opencode_backup_* 2>/dev/null || true)"
           test -z "$(ls -d "$CI_HOME/.config"/opencode_backup_* 2>/dev/null || true)"
           test -f "${CUSTOM}/opencode"
-          test -f "$CI_HOME/.opencode/agents/derman-reviewer.md"
-          test -f "$CI_HOME/.opencode/skills/cpp98/SKILL.md"
+          test -f "$CI_HOME/.config/opencode/agents/derman-reviewer.md"
+          test -f "$CI_HOME/.config/opencode/skills/cpp98/SKILL.md"
+          test ! -e "$CI_HOME/.opencode/agents"
           python - <<PY
           import install
           from pathlib import Path
@@ -73,8 +74,8 @@ jobs:
           ART_HOME="${RUNNER_TEMP}/oc-from-art"
           python "$dest/install.py" --root "$dest" --user-home "$ART_HOME" --require-binary
           test -x "$ART_HOME/.opencode/bin/opencode"
-          test -f "$ART_HOME/.opencode/agents/derman-reviewer.md"
-          test ! -e "$ART_HOME/.config/opencode"
+          test -f "$ART_HOME/.config/opencode/agents/derman-reviewer.md"
+          test ! -e "$ART_HOME/.opencode/agents"
           echo "name=$(basename "$dest")" >> "$GITHUB_OUTPUT"
           echo "dir=$dest" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
@@ -125,10 +126,10 @@ jobs:
           if (-not (Test-Path (Join-Path $custom "opencode.exe"))) { throw "custom install should stay on disk" }
           if (Test-Path (Join-Path $ciHome ".opencode\old.txt")) { throw "old tree still present" }
           if (Get-ChildItem -Path $ciHome -Directory -Filter ".opencode_backup_*" -ErrorAction SilentlyContinue) { throw "old backup should be deleted" }
-          if (Test-Path (Join-Path $ciHome ".config\opencode")) { throw "must not rewrite ~/.config/opencode" }
+          if (Test-Path (Join-Path $ciHome ".opencode\agents")) { throw "agents must go to ~/.config/opencode" }
           if (Get-ChildItem -Path (Join-Path $ciHome ".config") -Directory -Filter "opencode_backup_*" -ErrorAction SilentlyContinue) { throw "config backup should be deleted" }
-          if (-not (Test-Path (Join-Path $ciHome ".opencode\agents\derman-reviewer.md"))) { throw "derman-reviewer agent missing" }
-          if (-not (Test-Path (Join-Path $ciHome ".opencode\skills\cpp98\SKILL.md"))) { throw "cpp98 skill missing" }
+          if (-not (Test-Path (Join-Path $ciHome ".config\opencode\agents\derman-reviewer.md"))) { throw "derman-reviewer agent missing" }
+          if (-not (Test-Path (Join-Path $ciHome ".config\opencode\skills\cpp98\SKILL.md"))) { throw "cpp98 skill missing" }
           python -c @"
           import install
           from pathlib import Path
@@ -152,8 +153,8 @@ jobs:
           $artHome = Join-Path $env:RUNNER_TEMP "oc-from-art"
           python (Join-Path $dest "install.py") --root $dest --user-home $artHome --require-binary
           if (-not (Test-Path (Join-Path $artHome ".opencode\bin\opencode.exe"))) { throw "CLI missing after artifact install" }
-          if (-not (Test-Path (Join-Path $artHome ".opencode\agents\derman-reviewer.md"))) { throw "agent missing after artifact install" }
-          if (Test-Path (Join-Path $artHome ".config\opencode")) { throw "artifact install must not write ~/.config/opencode" }
+          if (-not (Test-Path (Join-Path $artHome ".config\opencode\agents\derman-reviewer.md"))) { throw "agent missing after artifact install" }
+          if (Test-Path (Join-Path $artHome ".opencode\agents")) { throw "artifact install must put agents in ~/.config/opencode" }
           $name = Split-Path -Leaf $dest
           Add-Content -Path $env:GITHUB_OUTPUT -Value "name=$name"
           Add-Content -Path $env:GITHUB_OUTPUT -Value "dir=$dest"

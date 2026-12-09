@@ -1,6 +1,8 @@
 # OpenCoderman
 
-OpenCode agents and a general skill library. One home: `~/.opencode`.
+OpenCode agents and a general skill library. They go to OpenCode's global
+config folder, `~/.config/opencode` (`$XDG_CONFIG_HOME/opencode`), which
+OpenCode 1.18 and 2 both read. `~/.opencode` keeps only the CLI.
 The `derman-reviewer` agent is OpenCoderman. **derman-build**
 implements; **derman-plan** plans. They are general unattended
 agents, not stock OpenCode `build` / `plan`. Language, style, build
@@ -10,7 +12,7 @@ They load the same `skills/` tree. Installers copy
 every `skills/*/SKILL.md`. Each skill says when to load.
 
 ```
-agents/           # OpenCode -> ~/.opencode/agents/<name>.md
+agents/           # OpenCode -> ~/.config/opencode/agents/<name>.md
   derman-reviewer.md  # Reviewer for GitLab MRs and Azure PRs
   derman-build.md     # General unattended implementer (not stock build)
   derman-plan.md      # General unattended planner (not stock plan)
@@ -26,7 +28,7 @@ claude-agents/    # Claude Code -> ~/.claude/agents/<name>.md
   derman-rebase.md
   rebase_reviewer.md
   derman-pushfix.md
-skills/           # -> ~/.opencode/skills and ~/.claude/skills
+skills/           # -> ~/.config/opencode/skills and ~/.claude/skills
 ```
 
 `agents/` is what OpenCode loads. `claude-agents/` is the same seven
@@ -85,9 +87,17 @@ Add a new agent by dropping `agents/<name>.md`. Add a skill as
 
 ## Replace install (this repo)
 
-`install.py` **deletes** `~/.opencode`, leftover `~/.config/opencode`,
-and old `~/.opencode_backup_*` trees, then writes a new `~/.opencode`.
-The installer does **not** write anything under `~/.config/opencode`.
+`install.py` **deletes** `~/.opencode` and old `~/.opencode_backup_*`
+trees, then puts the CLI in a new `~/.opencode/bin`. The agents, the
+skills, and `opencode.json` go to `~/.config/opencode`: OpenCode 2 reads
+nothing under `~/.opencode`. An existing `~/.config/opencode` stays. The
+agents and skills of this pack replace the files of the same name, and an
+existing `opencode.json` keeps every key it has; only `plugin` and
+`autoupdate` are added when it has none. Before `~/.opencode` is deleted,
+its `opencode.json`, agents, and skills are carried into
+`~/.config/opencode`, and the global config wins every key both files
+have. Copies of the carried files stay there under backup names
+(`opencode.json.moved-<time>`, `agents.moved-<time>`).
 If another OpenCode exists (another folder on PATH, or `OPENCODE_HOME` /
 `OPENCODE_INSTALL` / `OPENCODE_BIN`), those files stay where they are.
 That directory is removed from the user PATH so `opencode` does not
