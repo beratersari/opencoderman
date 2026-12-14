@@ -22,6 +22,7 @@ agents/           # OpenCode -> ~/.config/opencode/agents/<name>.md
   derman-pushfix.md   # Fixes a rejected push locally. Does not push
   build_checker.md    # Reads the build and test output Mirai saved
   pipeline_analyzer.md  # Says why a merge request's pipeline failed. Does not fix
+  thread_analyzer.md  # Lists what the open threads of a merge request ask for
 claude-agents/    # Claude Code -> ~/.claude/agents/<name>.md
   derman-build.md     # Same job rules, Claude tools and Skill wording
   derman-plan.md
@@ -32,10 +33,11 @@ claude-agents/    # Claude Code -> ~/.claude/agents/<name>.md
   derman-pushfix.md
   build_checker.md
   pipeline_analyzer.md
+  thread_analyzer.md
 skills/           # -> ~/.config/opencode/skills and ~/.claude/skills
 ```
 
-`agents/` is what OpenCode loads. `claude-agents/` is the same nine
+`agents/` is what OpenCode loads. `claude-agents/` is the same ten
 roles for Claude Code. Mirai Sync and `install-agents` copy each agent
 tree into that harness, and copy `skills/` into both homes.
 The instruction is the same. The header, tool names, and skill calls
