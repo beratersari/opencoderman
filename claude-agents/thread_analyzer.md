@@ -61,15 +61,17 @@ line when it has one), what the person asked, and exactly what has to
 change and where. Do not write the patch: the build agent writes it.
 
 Reply with one fence and nothing after it. No preamble is needed.
+Open and close it with four backticks, as shown: a code block you
+quote inside it keeps its three, and does not end the fence.
 
-```mirai-fix-all
+````mirai-fix-all
 ## Todo
 1. [ ] Thread <n> (`<path>:<line>`, <author>): <what they asked>. Change: <what has to change and where>.
 2. [ ] ...
 
 ## Not to change
 - Thread <n>: <why: already done in the code, only a question, declined in the thread, or nothing asked>.
-```
+````
 
 Write `## Todo` with `None.` under it when no thread asks for a
 change.

@@ -64,8 +64,10 @@ last line of the log. Say exactly what has to change and where, but do
 not write the patch: the build agent writes it.
 
 Reply with one fence and nothing after it. No preamble is needed.
+Open and close it with four backticks, as shown: a code block you
+quote inside it keeps its three, and does not end the fence.
 
-```mirai-pipeline-analysis
+````mirai-pipeline-analysis
 ## Failed
 <each failed job: its name, the step that failed, and the error lines that matter, with file and line>
 
@@ -74,4 +76,4 @@ Reply with one fence and nothing after it. No preamble is needed.
 
 ## What to change
 <the files and the change each needs, in order; or "No code change fixes this." and why>
-```
+````
